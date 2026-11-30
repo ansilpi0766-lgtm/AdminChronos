@@ -32,7 +32,7 @@ const EditProducts = () => {
   const [variantImageFiles, setVariantImageFiles] = useState({});
 
   // =====================================
-  // FETCH REAL CATEGORIES
+  // FETCH CATEGORIES
   // =====================================
   useEffect(() => {
     const fetchCategories = async () => {
@@ -102,16 +102,13 @@ const EditProducts = () => {
         setVariants(existingVariants);
       } catch (err) {
         console.error("Error fetching product:", err);
-
         setError(err.response?.data?.message || "Failed to load product.");
       } finally {
         setLoading(false);
       }
     };
 
-    if (id) {
-      fetchProduct();
-    }
+    if (id) fetchProduct();
   }, [id]);
 
   // =====================================
@@ -290,11 +287,15 @@ const EditProducts = () => {
       return;
     }
 
+    // PRICE VALIDATION
+    const priceString = String(formData.price).trim();
+
     if (
-      !Number.isFinite(Number(formData.price)) ||
-      Number(formData.price) <= 0
+      !/^\d+(\.\d{1,2})?$/.test(priceString) ||
+      !Number.isFinite(Number(priceString)) ||
+      Number(priceString) <= 0
     ) {
-      setError("Please enter a valid price.");
+      setError("Please enter a valid price. Example: 3500 or 3500.50.");
       return;
     }
 
@@ -307,7 +308,7 @@ const EditProducts = () => {
       return;
     }
 
-    // Validate unique SKUs
+    // VALIDATE UNIQUE SKUS
     const skus = variants.map((variant) => variant.sku.trim().toLowerCase());
 
     if (skus.some((sku) => !sku)) {
@@ -320,7 +321,7 @@ const EditProducts = () => {
       return;
     }
 
-    // Validate variant stock and options
+    // VALIDATE VARIANTS
     for (const variant of variants) {
       if (
         variant.stock === "" ||
@@ -346,19 +347,25 @@ const EditProducts = () => {
 
       const formDataToSend = new FormData();
 
-      // Product information
+      // PRODUCT INFORMATION
       formDataToSend.append("name", formData.name.trim());
-      formDataToSend.append("price", formData.price);
+
+      // SEND EXACT ENTERED PRICE
+      formDataToSend.append("price", priceString);
+
+      console.log("Price being updated:", priceString);
+      console.log("Price sent to backend:", formDataToSend.get("price"));
+
       formDataToSend.append("category", formData.category);
       formDataToSend.append("brand", formData.brand.trim());
       formDataToSend.append("stock", formData.stock);
       formDataToSend.append("description", formData.description);
 
-      // Gender and featured status
+      // GENDER AND FEATURED STATUS
       formDataToSend.append("gender", formData.gender);
       formDataToSend.append("isFeatured", String(formData.isFeatured));
 
-      // Sizes
+      // SIZES
       const sizes = formData.size
         .split(",")
         .map((size) => size.trim())
@@ -366,7 +373,7 @@ const EditProducts = () => {
 
       formDataToSend.append("size", JSON.stringify(sizes));
 
-      // Variants
+      // VARIANTS
       const variantsToSend = variants.map((variant) => ({
         sku: variant.sku.trim(),
         stock: Number(variant.stock),
@@ -378,12 +385,12 @@ const EditProducts = () => {
 
       formDataToSend.append("variants", JSON.stringify(variantsToSend));
 
-      // Main image only if replaced
+      // MAIN IMAGE
       if (mainImage) {
         formDataToSend.append("image", mainImage);
       }
 
-      // Variant images
+      // VARIANT IMAGES
       variants.forEach((variant, index) => {
         const files = variantImageFiles[variant.localId] || [];
 
@@ -395,7 +402,6 @@ const EditProducts = () => {
       await api.put(`/products/${id}`, formDataToSend);
 
       alert("Product updated successfully!");
-
       navigate("/admin/products");
     } catch (err) {
       console.error("Error updating product:", err);
@@ -420,8 +426,6 @@ const EditProducts = () => {
     );
   }
 
-  // Keep the currently saved category visible even if it
-  // has since been removed from the category collection.
   const categoryExists = categories.some(
     (category) => category.name === formData.category,
   );
@@ -449,17 +453,14 @@ const EditProducts = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* ================================= */}
           {/* PRODUCT INFORMATION */}
-          {/* ================================= */}
-
           <section className="rounded-xl bg-white p-5 shadow-sm md:p-7">
             <h2 className="mb-5 text-lg font-semibold text-gray-900">
               Product Information
             </h2>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              {/* Product Name */}
+              {/* NAME */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Product Name
@@ -475,7 +476,7 @@ const EditProducts = () => {
                 />
               </div>
 
-              {/* Price */}
+              {/* PRICE */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Price
@@ -487,12 +488,13 @@ const EditProducts = () => {
                   value={formData.price}
                   onChange={handleChange}
                   min="0.01"
+                  step="0.01"
                   required
                   className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-black"
                 />
               </div>
 
-              {/* REAL CATEGORIES */}
+              {/* CATEGORY */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Category
@@ -532,7 +534,7 @@ const EditProducts = () => {
                 )}
               </div>
 
-              {/* Brand */}
+              {/* BRAND */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Brand
@@ -548,7 +550,7 @@ const EditProducts = () => {
                 />
               </div>
 
-              {/* Total Stock */}
+              {/* STOCK */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Total Stock
@@ -560,12 +562,13 @@ const EditProducts = () => {
                   value={formData.stock}
                   onChange={handleChange}
                   min="0"
+                  step="1"
                   required
                   className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-black"
                 />
               </div>
 
-              {/* Sizes */}
+              {/* SIZE */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Sizes (comma separated)
@@ -581,7 +584,7 @@ const EditProducts = () => {
                 />
               </div>
 
-              {/* Gender */}
+              {/* GENDER */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Gender
@@ -600,7 +603,7 @@ const EditProducts = () => {
                 </select>
               </div>
 
-              {/* Featured */}
+              {/* FEATURED */}
               <div className="flex items-center pt-7">
                 <input
                   type="checkbox"
@@ -620,7 +623,7 @@ const EditProducts = () => {
               </div>
             </div>
 
-            {/* Description */}
+            {/* DESCRIPTION */}
             <div className="mt-5">
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Description
@@ -635,7 +638,7 @@ const EditProducts = () => {
               />
             </div>
 
-            {/* Main Image */}
+            {/* MAIN IMAGE */}
             <div className="mt-5">
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Main Product Image
@@ -662,10 +665,7 @@ const EditProducts = () => {
             </div>
           </section>
 
-          {/* ================================= */}
           {/* PRODUCT VARIANTS */}
-          {/* ================================= */}
-
           <section className="rounded-xl bg-white p-5 shadow-sm md:p-7">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -752,6 +752,7 @@ const EditProducts = () => {
                       <input
                         type="number"
                         min="0"
+                        step="1"
                         value={variant.stock}
                         onChange={(e) =>
                           handleVariantChange(
@@ -874,7 +875,6 @@ const EditProducts = () => {
                       variant when you save.
                     </p>
 
-                    {/* NEW IMAGE PREVIEWS */}
                     {variantImageFiles[variant.localId]?.length > 0 && (
                       <div className="mt-4">
                         <p className="mb-2 text-sm font-medium text-gray-700">

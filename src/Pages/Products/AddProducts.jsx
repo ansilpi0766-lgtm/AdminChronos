@@ -57,14 +57,15 @@ const AddProducts = () => {
         const res = await api.get("/categories");
         const data = res.data;
 
-        const categoryList = Array.isArray(data) ? data : data.categories || [];
+        const categoryList = Array.isArray(data)
+          ? data
+          : data.categories || data.data?.categories || [];
 
         setCategories(
           categoryList.filter((category) => category.isActive !== false),
         );
       } catch (err) {
         console.error("Fetch categories error:", err);
-
         setCategoriesError(
           err.response?.data?.message || "Failed to load categories",
         );
@@ -85,12 +86,13 @@ const AddProducts = () => {
         const res = await api.get("/brands");
         const data = res.data;
 
-        const brandList = Array.isArray(data) ? data : data.brands || [];
+        const brandList = Array.isArray(data)
+          ? data
+          : data.brands || data.data?.brands || [];
 
         setBrands(brandList.filter((brand) => brand.isActive !== false));
       } catch (err) {
         console.error("Fetch brands error:", err);
-
         setBrandsError(err.response?.data?.message || "Failed to load brands");
       } finally {
         setBrandsLoading(false);
@@ -132,6 +134,8 @@ const AddProducts = () => {
       ...prev,
       [name]: value,
     }));
+
+    setError("");
   };
 
   // STATUS CHECKBOXES
@@ -197,6 +201,8 @@ const AddProducts = () => {
         i === index ? { ...variant, [field]: value } : variant,
       ),
     );
+
+    setError("");
   };
 
   // VARIANT IMAGE UPLOAD
@@ -248,7 +254,7 @@ const AddProducts = () => {
   const validateForm = () => {
     if (
       !formData.productName.trim() ||
-      !formData.price ||
+      !formData.price.trim() ||
       !formData.category ||
       !formData.brand ||
       !formData.description.trim() ||
@@ -261,14 +267,20 @@ const AddProducts = () => {
       return false;
     }
 
+    // PRICE VALIDATION
+    const priceString = formData.price.trim();
+    const priceValue = Number(priceString);
+
     if (
-      !Number.isFinite(Number(formData.price)) ||
-      Number(formData.price) <= 0
+      !/^\d+(\.\d{1,2})?$/.test(priceString) ||
+      !Number.isFinite(priceValue) ||
+      priceValue <= 0
     ) {
-      setError("Please enter a valid product price.");
+      setError("Please enter a valid price. Example: 3500 or 3500.50.");
       return false;
     }
 
+    // OVERALL STOCK VALIDATION
     if (
       !Number.isInteger(Number(formData.stock)) ||
       Number(formData.stock) < 0
@@ -282,6 +294,7 @@ const AddProducts = () => {
       return false;
     }
 
+    // SKU VALIDATION
     const usedSkus = variants.map((variant) =>
       variant.sku.trim().toLowerCase(),
     );
@@ -296,7 +309,7 @@ const AddProducts = () => {
       return false;
     }
 
-    // CHECK DUPLICATE COLOR + SIZE COMBINATIONS
+    // COLOR + SIZE COMBINATION VALIDATION
     const combinations = variants.map(
       (variant) =>
         `${variant.color.trim().toLowerCase()}-${variant.size.trim().toLowerCase()}`,
@@ -317,6 +330,7 @@ const AddProducts = () => {
       return false;
     }
 
+    // VARIANT STOCK AND OPTION VALIDATION
     for (const variant of variants) {
       if (
         variant.stock === "" ||
@@ -351,19 +365,22 @@ const AddProducts = () => {
       // PRODUCT INFORMATION
       data.append("productName", formData.productName.trim());
 
-      data.append("price", formData.price);
+      // SEND THE EXACT PRICE ENTERED BY USER
+      const enteredPrice = formData.price.trim();
+
+      data.append("price", enteredPrice);
+
+      console.log("Price entered:", enteredPrice);
+      console.log("Price sent to backend:", data.get("price"));
+
       data.append("category", formData.category);
       data.append("brand", formData.brand);
       data.append("stock", formData.stock);
-
       data.append("description", formData.description.trim());
-
       data.append("gender", formData.gender);
 
       data.append("isFeatured", String(formData.isFeatured));
-
       data.append("isPublished", String(formData.isPublished));
-
       data.append("isBestSeller", String(formData.isBestSeller));
 
       data.append("salesCount", "0");
@@ -377,7 +394,6 @@ const AddProducts = () => {
       data.append("size", JSON.stringify(sizes));
 
       // MAIN PRODUCT IMAGES
-      // Controller uses the images field.
       images.forEach((file) => {
         data.append("images", file);
       });
@@ -386,7 +402,6 @@ const AddProducts = () => {
       const variantData = variants.map((variant) => ({
         sku: variant.sku.trim(),
         stock: Number(variant.stock),
-
         options: [
           {
             name: "Color",
@@ -408,6 +423,7 @@ const AddProducts = () => {
         });
       });
 
+      // API REQUEST
       const response = await api.post("/products", data);
 
       if (response.data.success) {
@@ -474,16 +490,19 @@ const AddProducts = () => {
               </label>
 
               <input
-                type="number"
+                type="text"
+                inputMode="decimal"
                 name="price"
-                min="0.01"
-                step="0.01"
                 value={formData.price}
                 onChange={handleChange}
                 placeholder="Enter price"
                 className={inputClass}
                 required
               />
+
+              <p className="mt-1 text-xs text-gray-400">
+                Example: 3500 or 3500.50
+              </p>
             </div>
 
             {/* CATEGORY */}
@@ -834,7 +853,6 @@ const AddProducts = () => {
                     </h4>
 
                     <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                      {/* COLOR */}
                       <div>
                         <label className="mb-2 block text-sm font-medium text-gray-700">
                           Color *
@@ -852,7 +870,6 @@ const AddProducts = () => {
                         />
                       </div>
 
-                      {/* SIZE */}
                       <div>
                         <label className="mb-2 block text-sm font-medium text-gray-700">
                           Size *
@@ -888,7 +905,6 @@ const AddProducts = () => {
                         className="hidden"
                         onChange={(e) => {
                           handleVariantImages(index, e.target.files);
-
                           e.target.value = "";
                         }}
                       />
