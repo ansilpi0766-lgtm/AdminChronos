@@ -14,6 +14,9 @@ const emptyVariant = () => ({
 const inputClass =
   "w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-gray-700 outline-none transition focus:border-[#421713]";
 
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+const MAX_IMAGES = 10;
+
 const AddProducts = () => {
   const navigate = useNavigate();
 
@@ -39,16 +42,21 @@ const AddProducts = () => {
   const [brandsLoading, setBrandsLoading] = useState(true);
   const [brandsError, setBrandsError] = useState("");
 
+  // MAIN PRODUCT IMAGES
   const [images, setImages] = useState([]);
   const [imagePreviews, setImagePreviews] = useState([]);
 
+  // PRODUCT VARIANTS
   const [variants, setVariants] = useState([emptyVariant()]);
   const [variantPreviews, setVariantPreviews] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // ==========================================
   // FETCH CATEGORIES
+  // ==========================================
+
   useEffect(() => {
     const fetchCategories = async () => {
       try {
@@ -66,6 +74,7 @@ const AddProducts = () => {
         );
       } catch (err) {
         console.error("Fetch categories error:", err);
+
         setCategoriesError(
           err.response?.data?.message || "Failed to load categories",
         );
@@ -77,7 +86,10 @@ const AddProducts = () => {
     fetchCategories();
   }, []);
 
+  // ==========================================
   // FETCH BRANDS
+  // ==========================================
+
   useEffect(() => {
     const fetchBrands = async () => {
       try {
@@ -93,6 +105,7 @@ const AddProducts = () => {
         setBrands(brandList.filter((brand) => brand.isActive !== false));
       } catch (err) {
         console.error("Fetch brands error:", err);
+
         setBrandsError(err.response?.data?.message || "Failed to load brands");
       } finally {
         setBrandsLoading(false);
@@ -102,18 +115,26 @@ const AddProducts = () => {
     fetchBrands();
   }, []);
 
+  // ==========================================
   // MAIN IMAGE PREVIEWS
+  // ==========================================
+
   useEffect(() => {
     const previews = images.map((file) => URL.createObjectURL(file));
 
     setImagePreviews(previews);
 
     return () => {
-      previews.forEach((url) => URL.revokeObjectURL(url));
+      previews.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
     };
   }, [images]);
 
+  // ==========================================
   // VARIANT IMAGE PREVIEWS
+  // ==========================================
+
   useEffect(() => {
     const previews = variants.map((variant) =>
       variant.images.map((file) => URL.createObjectURL(file)),
@@ -122,11 +143,16 @@ const AddProducts = () => {
     setVariantPreviews(previews);
 
     return () => {
-      previews.flat().forEach((url) => URL.revokeObjectURL(url));
+      previews.flat().forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
     };
   }, [variants]);
 
+  // ==========================================
   // GENERAL FORM INPUT
+  // ==========================================
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -138,7 +164,10 @@ const AddProducts = () => {
     setError("");
   };
 
+  // ==========================================
   // STATUS CHECKBOXES
+  // ==========================================
+
   const handleStatusChange = (e) => {
     const { name, checked } = e.target;
 
@@ -148,71 +177,96 @@ const AddProducts = () => {
     }));
   };
 
+  // ==========================================
   // MAIN PRODUCT IMAGE UPLOAD
+  // ==========================================
+
   const handleImageChange = (e) => {
     const selectedFiles = Array.from(e.target.files || []);
 
+    // RESET INPUT SO SAME FILE CAN BE SELECTED AGAIN
+    e.target.value = "";
+
     if (!selectedFiles.length) return;
 
+    // VALIDATE IMAGE FILES
     const invalidFile = selectedFiles.find(
-      (file) => !file.type.startsWith("image/") || file.size > 5 * 1024 * 1024,
+      (file) => !file.type.startsWith("image/") || file.size > MAX_IMAGE_SIZE,
     );
 
     if (invalidFile) {
       setError("Please select valid images under 5 MB each.");
-      e.target.value = "";
       return;
     }
 
-    setImages((prev) => {
-      const combined = [...prev, ...selectedFiles];
+    // CHECK MAXIMUM IMAGE COUNT
+    if (images.length + selectedFiles.length > MAX_IMAGES) {
+      setError("You can upload a maximum of 10 product images.");
+      return;
+    }
 
-      if (combined.length > 10) {
-        setError("You can upload a maximum of 10 product images.");
-        return prev;
-      }
+    // ADD NEW IMAGES
+    setImages((prev) => [...prev, ...selectedFiles]);
 
-      setError("");
-      return combined;
-    });
-
-    e.target.value = "";
+    setError("");
   };
 
-  // REMOVE MAIN IMAGE
+  // ==========================================
+  // REMOVE MAIN PRODUCT IMAGE
+  // ==========================================
+
   const removeMainImage = (index) => {
     setImages((prev) => prev.filter((_, i) => i !== index));
+
+    setError("");
   };
 
+  // ==========================================
   // ADD VARIANT
+  // ==========================================
+
   const addVariant = () => {
     setVariants((prev) => [...prev, emptyVariant()]);
   };
 
+  // ==========================================
   // REMOVE VARIANT
+  // ==========================================
+
   const removeVariant = (index) => {
     setVariants((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // ==========================================
   // UPDATE VARIANT FIELD
+  // ==========================================
+
   const handleVariantChange = (index, field, value) => {
     setVariants((prev) =>
       prev.map((variant, i) =>
-        i === index ? { ...variant, [field]: value } : variant,
+        i === index
+          ? {
+              ...variant,
+              [field]: value,
+            }
+          : variant,
       ),
     );
 
     setError("");
   };
 
+  // ==========================================
   // VARIANT IMAGE UPLOAD
+  // ==========================================
+
   const handleVariantImages = (index, files) => {
     const selectedFiles = Array.from(files || []);
 
     if (!selectedFiles.length) return;
 
     const invalidFile = selectedFiles.find(
-      (file) => !file.type.startsWith("image/") || file.size > 5 * 1024 * 1024,
+      (file) => !file.type.startsWith("image/") || file.size > MAX_IMAGE_SIZE,
     );
 
     if (invalidFile) {
@@ -220,21 +274,24 @@ const AddProducts = () => {
       return;
     }
 
-    setError("");
-
     setVariants((prev) =>
-      prev.map((variant, i) =>
-        i === index
-          ? {
-              ...variant,
-              images: [...variant.images, ...selectedFiles],
-            }
-          : variant,
-      ),
+      prev.map((variant, i) => {
+        if (i !== index) return variant;
+
+        return {
+          ...variant,
+          images: [...variant.images, ...selectedFiles],
+        };
+      }),
     );
+
+    setError("");
   };
 
+  // ==========================================
   // REMOVE VARIANT IMAGE
+  // ==========================================
+
   const removeVariantImage = (variantIndex, imageIndex) => {
     setVariants((prev) =>
       prev.map((variant, i) =>
@@ -248,9 +305,14 @@ const AddProducts = () => {
           : variant,
       ),
     );
+
+    setError("");
   };
 
+  // ==========================================
   // VALIDATE FORM
+  // ==========================================
+
   const validateForm = () => {
     if (
       !formData.productName.trim() ||
@@ -264,6 +326,7 @@ const AddProducts = () => {
       setError(
         "Please fill all required fields and upload at least one product image.",
       );
+
       return false;
     }
 
@@ -277,6 +340,7 @@ const AddProducts = () => {
       priceValue <= 0
     ) {
       setError("Please enter a valid price. Example: 3500 or 3500.50.");
+
       return false;
     }
 
@@ -289,6 +353,7 @@ const AddProducts = () => {
       return false;
     }
 
+    // VARIANT VALIDATION
     if (variants.length === 0) {
       setError("Please add at least one variant.");
       return false;
@@ -301,11 +366,13 @@ const AddProducts = () => {
 
     if (usedSkus.some((sku) => !sku)) {
       setError("Please enter a SKU for every variant.");
+
       return false;
     }
 
     if (new Set(usedSkus).size !== usedSkus.length) {
       setError("Every variant must have a unique SKU.");
+
       return false;
     }
 
@@ -322,11 +389,13 @@ const AddProducts = () => {
       )
     ) {
       setError("Please enter both Color and Size for every variant.");
+
       return false;
     }
 
     if (new Set(combinations).size !== combinations.length) {
       setError("This Color and Size combination already exists.");
+
       return false;
     }
 
@@ -338,11 +407,13 @@ const AddProducts = () => {
         Number(variant.stock) < 0
       ) {
         setError("Please enter valid stock for every variant.");
+
         return false;
       }
 
       if (!variant.color.trim() || !variant.size.trim()) {
         setError("Please enter Color and Size for every variant.");
+
         return false;
       }
     }
@@ -350,9 +421,13 @@ const AddProducts = () => {
     return true;
   };
 
+  // ==========================================
   // SUBMIT PRODUCT
+  // ==========================================
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     setError("");
 
     if (!validateForm()) return;
@@ -365,22 +440,22 @@ const AddProducts = () => {
       // PRODUCT INFORMATION
       data.append("productName", formData.productName.trim());
 
-      // SEND THE EXACT PRICE ENTERED BY USER
       const enteredPrice = formData.price.trim();
 
       data.append("price", enteredPrice);
 
-      console.log("Price entered:", enteredPrice);
-      console.log("Price sent to backend:", data.get("price"));
-
       data.append("category", formData.category);
       data.append("brand", formData.brand);
       data.append("stock", formData.stock);
+
       data.append("description", formData.description.trim());
+
       data.append("gender", formData.gender);
 
       data.append("isFeatured", String(formData.isFeatured));
+
       data.append("isPublished", String(formData.isPublished));
+
       data.append("isBestSeller", String(formData.isBestSeller));
 
       data.append("salesCount", "0");
@@ -402,6 +477,7 @@ const AddProducts = () => {
       const variantData = variants.map((variant) => ({
         sku: variant.sku.trim(),
         stock: Number(variant.stock),
+
         options: [
           {
             name: "Color",
@@ -428,6 +504,7 @@ const AddProducts = () => {
 
       if (response.data.success) {
         alert("Product added successfully!");
+
         navigate("/admin/products");
       } else {
         setError(response.data.message || "Product could not be added.");
@@ -443,6 +520,10 @@ const AddProducts = () => {
       setLoading(false);
     }
   };
+
+  // ==========================================
+  // UI
+  // ==========================================
 
   return (
     <div className="min-h-screen bg-[#f8f5f0] p-4 md:p-6">
@@ -677,7 +758,10 @@ const AddProducts = () => {
               />
             </div>
 
-            {/* MAIN PRODUCT IMAGES */}
+            {/* ================================= */}
+            {/* MAIN PRODUCT IMAGE UPLOAD */}
+            {/* ================================= */}
+
             <div className="md:col-span-2">
               <label className="mb-2 block font-medium text-gray-700">
                 Product Images *
@@ -708,7 +792,7 @@ const AddProducts = () => {
               </p>
 
               {/* MAIN IMAGE PREVIEWS */}
-              {imagePreviews.length > 0 && (
+              {images.length > 0 && (
                 <div className="mt-5">
                   <div className="mb-3 flex items-center justify-between">
                     <p className="text-sm font-semibold text-gray-700">
@@ -721,23 +805,28 @@ const AddProducts = () => {
                   </div>
 
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
-                    {imagePreviews.map((src, index) => (
+                    {images.map((file, index) => (
                       <div
-                        key={`${images[index].name}-${index}`}
+                        key={`${file.name}-${file.lastModified}-${index}`}
                         className="relative"
                       >
-                        <img
-                          src={src}
-                          alt={`Product image ${index + 1}`}
-                          className="h-32 w-full rounded-lg border border-gray-200 object-cover"
-                        />
+                        {/* SAFE IMAGE PREVIEW */}
+                        {imagePreviews[index] && (
+                          <img
+                            src={imagePreviews[index]}
+                            alt={`Product image ${index + 1}`}
+                            className="h-32 w-full rounded-lg border border-gray-200 object-cover"
+                          />
+                        )}
 
+                        {/* MAIN IMAGE LABEL */}
                         {index === 0 && (
                           <span className="absolute bottom-2 left-2 rounded bg-[#421713] px-2 py-1 text-xs text-white">
                             Main Image
                           </span>
                         )}
 
+                        {/* REMOVE IMAGE */}
                         <button
                           type="button"
                           onClick={() => removeMainImage(index)}
@@ -748,7 +837,7 @@ const AddProducts = () => {
                         </button>
 
                         <p className="mt-2 truncate text-xs text-gray-500">
-                          {images[index].name}
+                          {file.name}
                         </p>
                       </div>
                     ))}
@@ -758,7 +847,10 @@ const AddProducts = () => {
             </div>
           </div>
 
+          {/* ================================= */}
           {/* PRODUCT VARIANTS */}
+          {/* ================================= */}
+
           <div className="mt-10 border-t border-gray-200 pt-8">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-[#421713]">
@@ -905,6 +997,7 @@ const AddProducts = () => {
                         className="hidden"
                         onChange={(e) => {
                           handleVariantImages(index, e.target.files);
+
                           e.target.value = "";
                         }}
                       />
@@ -919,15 +1012,19 @@ const AddProducts = () => {
                       <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
                         {variant.images.map((file, imageIndex) => (
                           <div
-                            key={`${file.name}-${imageIndex}`}
+                            key={`${file.name}-${file.lastModified}-${imageIndex}`}
                             className="relative"
                           >
-                            <img
-                              src={variantPreviews[index]?.[imageIndex]}
-                              alt={`Variant ${index + 1} image ${imageIndex + 1}`}
-                              className="h-28 w-full rounded-lg border border-gray-200 object-cover"
-                            />
+                            {/* SAFE VARIANT PREVIEW */}
+                            {variantPreviews[index]?.[imageIndex] && (
+                              <img
+                                src={variantPreviews[index][imageIndex]}
+                                alt={`Variant ${index + 1} image ${imageIndex + 1}`}
+                                className="h-28 w-full rounded-lg border border-gray-200 object-cover"
+                              />
+                            )}
 
+                            {/* REMOVE VARIANT IMAGE */}
                             <button
                               type="button"
                               onClick={() =>
@@ -952,7 +1049,10 @@ const AddProducts = () => {
             </div>
           </div>
 
+          {/* ================================= */}
           {/* PRODUCT STATUS */}
+          {/* ================================= */}
+
           <div className="mt-8 flex flex-wrap items-center gap-x-10 gap-y-5 border-t border-gray-200 pt-8">
             <label className="flex cursor-pointer items-center gap-3">
               <input
@@ -991,14 +1091,20 @@ const AddProducts = () => {
             </label>
           </div>
 
+          {/* ================================= */}
           {/* ERROR MESSAGE */}
+          {/* ================================= */}
+
           {error && (
             <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
               {error}
             </div>
           )}
 
+          {/* ================================= */}
           {/* BUTTONS */}
+          {/* ================================= */}
+
           <div className="mt-8 flex flex-wrap gap-4">
             <button
               type="submit"
