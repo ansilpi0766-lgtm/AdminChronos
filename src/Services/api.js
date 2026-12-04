@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const API = axios.create({
-  baseURL: "https://chronosbe-1.onrender.com/api/v1",
+  baseURL: import.meta.env.VITE_API_BASE_URL,
 });
 
 // Automatically attach JWT token
