@@ -11,6 +11,7 @@ import {
   IndianRupee,
   CheckCircle2,
   Clock3,
+  CreditCard,
 } from "lucide-react";
 
 const orderStatuses = [
@@ -70,6 +71,7 @@ const Orders = () => {
     }
   };
 
+  // ORDER STATUS STYLE
   const getStatusStyle = (status) => {
     const styles = {
       Pending: "bg-yellow-50 text-yellow-700 border-yellow-200",
@@ -77,6 +79,18 @@ const Orders = () => {
       Shipped: "bg-purple-50 text-purple-700 border-purple-200",
       Delivered: "bg-green-50 text-green-700 border-green-200",
       Cancelled: "bg-red-50 text-red-700 border-red-200",
+    };
+
+    return styles[status] || "bg-gray-100 text-gray-600";
+  };
+
+  // PAYMENT STATUS STYLE
+  const getPaymentStatusStyle = (status) => {
+    const styles = {
+      Paid: "bg-green-50 text-green-700 border-green-200",
+      Pending: "bg-yellow-50 text-yellow-700 border-yellow-200",
+      Failed: "bg-red-50 text-red-700 border-red-200",
+      Refunded: "bg-purple-50 text-purple-700 border-purple-200",
     };
 
     return styles[status] || "bg-gray-100 text-gray-600";
@@ -187,7 +201,8 @@ const Orders = () => {
                     <th>Products</th>
                     <th>Total Amount</th>
                     <th>Date</th>
-                    <th>Status</th>
+                    <th>Payment Status</th>
+                    <th>Order Status</th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -222,16 +237,30 @@ const Orders = () => {
 
                       <td>{formatDate(order.createdAt)}</td>
 
+                      {/* PAYMENT STATUS */}
+                      <td>
+                        <span
+                          className={`status-badge ${getPaymentStatusStyle(
+                            order.paymentStatus,
+                          )}`}
+                        >
+                          {order.paymentStatus || "Pending"}
+                        </span>
+                      </td>
+
+                      {/* ORDER STATUS */}
                       <td>
                         <div className="status-control">
                           <span
-                            className={`status-badge ${getStatusStyle(order.status)}`}
+                            className={`status-badge ${getStatusStyle(
+                              order.status,
+                            )}`}
                           >
-                            {order.status}
+                            {order.status || "Pending"}
                           </span>
 
                           <select
-                            value={order.status}
+                            value={order.status || "Pending"}
                             disabled={updatingId === order._id}
                             onChange={(e) =>
                               handleStatusChange(order._id, e.target.value)
@@ -309,6 +338,42 @@ const Orders = () => {
                 </div>
               </div>
 
+              {/* PAYMENT AND ORDER STATUS */}
+              <div className="detail-section">
+                <h3>
+                  <CreditCard size={17} /> Payment & Order Status
+                </h3>
+
+                <div className="status-details-grid">
+                  <div className="status-detail-card">
+                    <span>Payment Status</span>
+                    <span
+                      className={`status-badge ${getPaymentStatusStyle(
+                        selectedOrder.paymentStatus,
+                      )}`}
+                    >
+                      {selectedOrder.paymentStatus || "Pending"}
+                    </span>
+                  </div>
+
+                  <div className="status-detail-card">
+                    <span>Order Status</span>
+                    <span
+                      className={`status-badge ${getStatusStyle(
+                        selectedOrder.status,
+                      )}`}
+                    >
+                      {selectedOrder.status || "Pending"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="payment-method-info">
+                  <span>Payment Method</span>
+                  <strong>{selectedOrder.paymentMethod || "N/A"}</strong>
+                </div>
+              </div>
+
               {/* CUSTOMER */}
               <div className="detail-section">
                 <h3>
@@ -363,6 +428,8 @@ const Orders = () => {
                       <div className="detail-product-info">
                         <strong>{item.product?.name || "Product"}</strong>
                         <span>Quantity: {item.quantity}</span>
+                        {item.size && <span>Size: {item.size}</span>}
+                        {item.variantSku && <span>SKU: {item.variantSku}</span>}
                       </div>
 
                       <strong className="detail-product-price">
@@ -384,7 +451,7 @@ const Orders = () => {
               {/* TIMELINE */}
               <div className="detail-section">
                 <h3>
-                  <Clock3 size={17} /> Order Status
+                  <Clock3 size={17} /> Order Timeline
                 </h3>
 
                 {selectedOrder.status === "Cancelled" ? (
@@ -402,7 +469,9 @@ const Orders = () => {
                       return (
                         <div className="timeline-step" key={step}>
                           <div
-                            className={`timeline-circle ${completed ? "completed" : ""}`}
+                            className={`timeline-circle ${
+                              completed ? "completed" : ""
+                            }`}
                           >
                             {completed ? (
                               <CheckCircle2 size={17} />
@@ -417,7 +486,9 @@ const Orders = () => {
 
                           {index !== timelineSteps.length - 1 && (
                             <div
-                              className={`timeline-line ${index < currentIndex ? "line-active" : ""}`}
+                              className={`timeline-line ${
+                                index < currentIndex ? "line-active" : ""
+                              }`}
                             />
                           )}
                         </div>
@@ -432,7 +503,7 @@ const Orders = () => {
                 <label>Update Order Status</label>
 
                 <select
-                  value={selectedOrder.status}
+                  value={selectedOrder.status || "Pending"}
                   disabled={updatingId === selectedOrder._id}
                   onChange={(e) =>
                     handleStatusChange(selectedOrder._id, e.target.value)
@@ -541,7 +612,7 @@ const styles = `
 .orders-table-wrapper { overflow-x: auto; }
 .orders-table {
   width: 100%;
-  min-width: 1050px;
+  min-width: 1250px;
   border-collapse: collapse;
   text-align: left;
 }
@@ -692,6 +763,37 @@ const styles = `
 .detail-card div { display: flex; flex-direction: column; gap: 4px; }
 .detail-card span { font-size: 10px; color: #998b84; }
 .detail-card strong { font-size: 12px; color: #39231e; }
+
+/* PAYMENT STATUS DETAILS */
+.status-details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.status-detail-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 13px;
+  border: 1px solid #eee5df;
+  background: #faf7f5;
+  border-radius: 8px;
+}
+.status-detail-card > span:first-child,
+.payment-method-info span {
+  font-size: 10px;
+  color: #998b84;
+}
+.payment-method-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 3px 0;
+  font-size: 11px;
+}
+.payment-method-info strong { color: #39231e; }
+
 .detail-section { margin-bottom: 20px; }
 .detail-section h3 {
   display: flex;
@@ -836,7 +938,8 @@ const styles = `
   .orders-page { padding: 15px; }
   .orders-header { align-items: flex-start; flex-direction: column; }
   .orders-header h1 { font-size: 21px; }
-  .detail-grid { grid-template-columns: 1fr; }
+  .detail-grid,
+  .status-details-grid { grid-template-columns: 1fr; }
   .order-modal-overlay { padding: 10px; }
   .modal-body { padding: 14px; }
   .timeline-step { font-size: 9px; }
