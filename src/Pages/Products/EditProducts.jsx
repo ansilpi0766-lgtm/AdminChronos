@@ -31,6 +31,9 @@ const EditProducts = () => {
   const [variants, setVariants] = useState([]);
   const [variantImageFiles, setVariantImageFiles] = useState({});
 
+  // Existing Cloudinary images selected for removal
+  const [removedVariantImageIds, setRemovedVariantImageIds] = useState([]);
+
   // =====================================
   // FETCH CATEGORIES
   // =====================================
@@ -100,6 +103,8 @@ const EditProducts = () => {
         );
 
         setVariants(existingVariants);
+        setRemovedVariantImageIds([]);
+        setVariantImageFiles({});
       } catch (err) {
         console.error("Error fetching product:", err);
         setError(err.response?.data?.message || "Failed to load product.");
@@ -243,6 +248,80 @@ const EditProducts = () => {
   };
 
   // =====================================
+  // REMOVE EXISTING VARIANT IMAGE
+  // =====================================
+  const handleRemoveExistingImage = (variantIndex, image) => {
+    console.log("REMOVE IMAGE FUNCTION CALLED:", image);
+
+    if (!image?.publicId) {
+      setError(
+        "This image has no Cloudinary ID, so it cannot be removed safely.",
+      );
+      return;
+    }
+
+    const selectedVariant = variants[variantIndex];
+
+    if (!selectedVariant) return;
+
+    const colorOption = selectedVariant.options.find((option) =>
+      ["color", "colour", "colors", "colours"].includes(
+        String(option.name || "")
+          .trim()
+          .toLowerCase(),
+      ),
+    );
+
+    const selectedColor = String(colorOption?.value || "")
+      .trim()
+      .toLowerCase();
+
+    console.log("IMAGE SELECTED FOR REMOVAL:", image.publicId);
+    console.log("SELECTED VARIANT COLOR:", selectedColor);
+
+    setRemovedVariantImageIds((previous) => {
+      const updated = previous.includes(image.publicId)
+        ? previous
+        : [...previous, image.publicId];
+
+      console.log("UPDATED REMOVED IMAGE IDS:", updated);
+      return updated;
+    });
+
+    setVariants((previous) =>
+      previous.map((variant) => {
+        const variantColorOption = variant.options.find((option) =>
+          ["color", "colour", "colors", "colours"].includes(
+            String(option.name || "")
+              .trim()
+              .toLowerCase(),
+          ),
+        );
+
+        const variantColor = String(variantColorOption?.value || "")
+          .trim()
+          .toLowerCase();
+
+        const sameColor = selectedColor && variantColor === selectedColor;
+        const sameVariant = variant.localId === selectedVariant.localId;
+
+        if (sameColor || (!selectedColor && sameVariant)) {
+          return {
+            ...variant,
+            images: (variant.images || []).filter(
+              (existingImage) => existingImage.publicId !== image.publicId,
+            ),
+          };
+        }
+
+        return variant;
+      }),
+    );
+
+    setError("");
+  };
+
+  // =====================================
   // SELECT VARIANT IMAGES
   // =====================================
   const handleVariantImageChange = (variantId, files) => {
@@ -261,7 +340,19 @@ const EditProducts = () => {
 
     setVariantImageFiles((prev) => ({
       ...prev,
-      [variantId]: selectedFiles,
+      [variantId]: [...(prev[variantId] || []), ...selectedFiles],
+    }));
+  };
+
+  // =====================================
+  // REMOVE A NEWLY SELECTED IMAGE
+  // =====================================
+  const removeSelectedVariantImage = (variantId, fileIndex) => {
+    setVariantImageFiles((previous) => ({
+      ...previous,
+      [variantId]: (previous[variantId] || []).filter(
+        (_, index) => index !== fileIndex,
+      ),
     }));
   };
 
@@ -287,7 +378,6 @@ const EditProducts = () => {
       return;
     }
 
-    // PRICE VALIDATION
     const priceString = String(formData.price).trim();
 
     if (
@@ -349,8 +439,6 @@ const EditProducts = () => {
 
       // PRODUCT INFORMATION
       formDataToSend.append("name", formData.name.trim());
-
-      // SEND EXACT ENTERED PRICE
       formDataToSend.append("price", priceString);
 
       console.log("Price being updated:", priceString);
@@ -385,6 +473,22 @@ const EditProducts = () => {
 
       formDataToSend.append("variants", JSON.stringify(variantsToSend));
 
+      // EXISTING VARIANT IMAGES TO REMOVE
+      formDataToSend.append(
+        "removedVariantImages",
+        JSON.stringify(removedVariantImageIds),
+      );
+
+      // DEBUG LOGS
+      console.log("REMOVED IMAGE IDS:", removedVariantImageIds);
+
+      console.log(
+        "REMOVED IMAGES SENT TO BACKEND:",
+        formDataToSend.get("removedVariantImages"),
+      );
+
+      console.log("VARIANTS SENT TO BACKEND:", variantsToSend);
+
       // MAIN IMAGE
       if (mainImage) {
         formDataToSend.append("image", mainImage);
@@ -399,12 +503,18 @@ const EditProducts = () => {
         });
       });
 
-      await api.put(`/products/${id}`, formDataToSend);
+      // SEND UPDATE REQUEST
+      console.log("SENDING PRODUCT UPDATE REQUEST:", id);
+
+      const response = await api.put(`/products/${id}`, formDataToSend);
+
+      console.log("UPDATE PRODUCT RESPONSE:", response.data);
 
       alert("Product updated successfully!");
       navigate("/admin/products");
     } catch (err) {
       console.error("Error updating product:", err);
+      console.error("BACKEND ERROR RESPONSE:", err.response?.data);
 
       setError(
         err.response?.data?.message ||
@@ -437,7 +547,6 @@ const EditProducts = () => {
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Edit Product</h1>
-
             <p className="mt-1 text-sm text-gray-500">
               Update product details, categories, variants and images.
             </p>
@@ -460,12 +569,10 @@ const EditProducts = () => {
             </h2>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              {/* NAME */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Product Name
                 </label>
-
                 <input
                   type="text"
                   name="name"
@@ -476,12 +583,10 @@ const EditProducts = () => {
                 />
               </div>
 
-              {/* PRICE */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Price
                 </label>
-
                 <input
                   type="number"
                   name="price"
@@ -494,12 +599,10 @@ const EditProducts = () => {
                 />
               </div>
 
-              {/* CATEGORY */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Category
                 </label>
-
                 <select
                   name="category"
                   value={formData.category}
@@ -534,12 +637,10 @@ const EditProducts = () => {
                 )}
               </div>
 
-              {/* BRAND */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Brand
                 </label>
-
                 <input
                   type="text"
                   name="brand"
@@ -550,12 +651,10 @@ const EditProducts = () => {
                 />
               </div>
 
-              {/* STOCK */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Total Stock
                 </label>
-
                 <input
                   type="number"
                   name="stock"
@@ -568,12 +667,10 @@ const EditProducts = () => {
                 />
               </div>
 
-              {/* SIZE */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Sizes (comma separated)
                 </label>
-
                 <input
                   type="text"
                   name="size"
@@ -584,12 +681,10 @@ const EditProducts = () => {
                 />
               </div>
 
-              {/* GENDER */}
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-700">
                   Gender
                 </label>
-
                 <select
                   name="gender"
                   value={formData.gender}
@@ -603,7 +698,6 @@ const EditProducts = () => {
                 </select>
               </div>
 
-              {/* FEATURED */}
               <div className="flex items-center pt-7">
                 <input
                   type="checkbox"
@@ -613,7 +707,6 @@ const EditProducts = () => {
                   onChange={handleChange}
                   className="h-5 w-5 cursor-pointer accent-black"
                 />
-
                 <label
                   htmlFor="isFeatured"
                   className="ml-3 cursor-pointer text-sm font-medium text-gray-700"
@@ -623,12 +716,10 @@ const EditProducts = () => {
               </div>
             </div>
 
-            {/* DESCRIPTION */}
             <div className="mt-5">
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Description
               </label>
-
               <textarea
                 name="description"
                 value={formData.description}
@@ -672,7 +763,6 @@ const EditProducts = () => {
                 <h2 className="text-lg font-semibold text-gray-900">
                   Product Variants
                 </h2>
-
                 <p className="mt-1 text-sm text-gray-500">
                   Add different versions, options, stock and images.
                 </p>
@@ -690,7 +780,6 @@ const EditProducts = () => {
             {variants.length === 0 && (
               <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center">
                 <p className="text-gray-500">No variants added yet.</p>
-
                 <button
                   type="button"
                   onClick={addVariant}
@@ -727,7 +816,6 @@ const EditProducts = () => {
                       <label className="mb-2 block text-sm font-medium text-gray-700">
                         SKU
                       </label>
-
                       <input
                         type="text"
                         value={variant.sku}
@@ -748,7 +836,6 @@ const EditProducts = () => {
                       <label className="mb-2 block text-sm font-medium text-gray-700">
                         Variant Stock
                       </label>
-
                       <input
                         type="number"
                         min="0"
@@ -838,14 +925,30 @@ const EditProducts = () => {
                         Existing Variant Images
                       </p>
 
-                      <div className="flex flex-wrap gap-3">
+                      <div className="flex flex-wrap gap-4">
                         {variant.images.map((image, imageIndex) => (
-                          <img
-                            key={imageIndex}
-                            src={image.url}
-                            alt={`Variant ${index + 1}`}
-                            className="h-24 w-24 rounded-lg border border-gray-200 bg-white object-cover"
-                          />
+                          <div
+                            key={image.publicId || imageIndex}
+                            className="relative"
+                          >
+                            <img
+                              src={image.url}
+                              alt={`Variant ${index + 1}`}
+                              className="h-24 w-24 rounded-lg border border-gray-200 bg-white object-cover"
+                            />
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleRemoveExistingImage(index, image)
+                              }
+                              title="Remove this image"
+                              aria-label="Remove this existing variant image"
+                              className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-lg font-bold text-white shadow hover:bg-red-700"
+                            >
+                              ×
+                            </button>
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -854,25 +957,25 @@ const EditProducts = () => {
                   {/* UPLOAD VARIANT IMAGES */}
                   <div className="mt-5">
                     <label className="mb-2 block text-sm font-semibold text-gray-800">
-                      Add / Replace Variant Images
+                      Add More Variant Images
                     </label>
 
                     <input
                       type="file"
                       accept="image/*"
                       multiple
-                      onChange={(e) =>
+                      onChange={(e) => {
                         handleVariantImageChange(
                           variant.localId,
                           e.target.files,
-                        )
-                      }
+                        );
+                        e.target.value = "";
+                      }}
                       className="block w-full rounded-lg border border-gray-300 bg-white p-3 text-sm"
                     />
 
                     <p className="mt-2 text-xs text-gray-500">
-                      Selecting new images replaces existing images for this
-                      variant when you save.
+                      Select additional images for this variant.
                     </p>
 
                     {variantImageFiles[variant.localId]?.length > 0 && (
@@ -881,7 +984,7 @@ const EditProducts = () => {
                           Selected Images
                         </p>
 
-                        <div className="flex flex-wrap gap-3">
+                        <div className="flex flex-wrap gap-4">
                           {variantImageFiles[variant.localId].map(
                             (file, fileIndex) => (
                               <div
@@ -893,6 +996,21 @@ const EditProducts = () => {
                                   alt={`Selected variant ${index + 1}`}
                                   className="h-24 w-24 rounded-lg border object-cover"
                                 />
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    removeSelectedVariantImage(
+                                      variant.localId,
+                                      fileIndex,
+                                    )
+                                  }
+                                  title="Remove selected image"
+                                  aria-label="Remove selected image"
+                                  className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-lg font-bold text-white shadow hover:bg-red-700"
+                                >
+                                  ×
+                                </button>
                               </div>
                             ),
                           )}

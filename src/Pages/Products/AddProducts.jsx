@@ -243,14 +243,29 @@ const AddProducts = () => {
 
   const handleVariantChange = (index, field, value) => {
     setVariants((prev) =>
-      prev.map((variant, i) =>
-        i === index
-          ? {
-              ...variant,
-              [field]: value,
-            }
-          : variant,
-      ),
+      prev.map((variant, i) => {
+        if (i !== index) return variant;
+
+        // When a color changes, reuse that color's gallery if another
+        // size variant already has one. Otherwise start with an empty gallery.
+        if (field === "color") {
+          const normalizedColor = value.trim().toLowerCase();
+          const matchingVariant = prev.find(
+            (item, itemIndex) =>
+              itemIndex !== index &&
+              item.color.trim().toLowerCase() === normalizedColor &&
+              item.images.length > 0,
+          );
+
+          return {
+            ...variant,
+            color: value,
+            images: matchingVariant ? [...matchingVariant.images] : [],
+          };
+        }
+
+        return { ...variant, [field]: value };
+      }),
     );
 
     setError("");
@@ -262,7 +277,6 @@ const AddProducts = () => {
 
   const handleVariantImages = (index, files) => {
     const selectedFiles = Array.from(files || []);
-
     if (!selectedFiles.length) return;
 
     const invalidFile = selectedFiles.find(
@@ -274,15 +288,33 @@ const AddProducts = () => {
       return;
     }
 
-    setVariants((prev) =>
-      prev.map((variant, i) => {
-        if (i !== index) return variant;
+    const selectedColor = variants[index]?.color.trim().toLowerCase();
 
-        return {
-          ...variant,
-          images: [...variant.images, ...selectedFiles],
-        };
-      }),
+    if (!selectedColor) {
+      setError("Please enter the color before uploading its images.");
+      return;
+    }
+
+    const sameColorVariants = variants.filter(
+      (variant) => variant.color.trim().toLowerCase() === selectedColor,
+    );
+    const currentImageCount = Math.max(
+      0,
+      ...sameColorVariants.map((variant) => variant.images.length),
+    );
+
+    if (currentImageCount + selectedFiles.length > MAX_IMAGES) {
+      setError("You can upload a maximum of 10 images for each color.");
+      return;
+    }
+
+    // Keep one shared gallery for every size variant of this color.
+    setVariants((prev) =>
+      prev.map((variant) =>
+        variant.color.trim().toLowerCase() === selectedColor
+          ? { ...variant, images: [...variant.images, ...selectedFiles] }
+          : variant,
+      ),
     );
 
     setError("");
@@ -293,14 +325,15 @@ const AddProducts = () => {
   // ==========================================
 
   const removeVariantImage = (variantIndex, imageIndex) => {
+    const selectedColor = variants[variantIndex]?.color.trim().toLowerCase();
+    if (!selectedColor) return;
+
     setVariants((prev) =>
-      prev.map((variant, i) =>
-        i === variantIndex
+      prev.map((variant) =>
+        variant.color.trim().toLowerCase() === selectedColor
           ? {
               ...variant,
-              images: variant.images.filter(
-                (_, imageI) => imageI !== imageIndex,
-              ),
+              images: variant.images.filter((_, i) => i !== imageIndex),
             }
           : variant,
       ),
@@ -989,7 +1022,7 @@ const AddProducts = () => {
 
                     <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-blue-300 bg-white px-5 py-4 text-sm font-medium text-blue-600 transition hover:border-blue-500 hover:bg-blue-50">
                       <UploadCloud size={21} />
-                      Upload Variant Images
+                      Upload Color Images (All Angles)
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
@@ -1004,7 +1037,8 @@ const AddProducts = () => {
                     </label>
 
                     <p className="mt-2 text-xs text-gray-400">
-                      JPG, PNG or WEBP. Maximum 5 MB each.
+                      JPG, PNG or WEBP. Maximum 5 MB each. Up to 10 images per
+                      color; shared across all sizes of that color.
                     </p>
 
                     {/* VARIANT IMAGE PREVIEWS */}
