@@ -4,6 +4,9 @@ import { Outlet } from "react-router-dom";
 import Sidebar from "../Components/Sidebar";
 import Header from "../Components/Header";
 
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
+
 const AdminLayout = () => {
   return (
     <div className="min-h-screen flex bg-[#F8F5EF]">
@@ -18,6 +21,17 @@ const AdminLayout = () => {
           <Outlet />
         </main>
       </div>
+
+      {/* ADMIN ONLY TOAST CONTAINER */}
+      <ToastContainer
+        position="top-right"
+        autoClose={3000}
+        newestOnTop
+        closeOnClick
+        pauseOnHover
+        draggable
+        theme="light"
+      />
     </div>
   );
 };

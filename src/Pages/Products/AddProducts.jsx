@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { X, UploadCloud } from "lucide-react";
+import { toast } from "react-toastify";
 import api from "../../Services/api";
 
 const emptyVariant = () => ({
@@ -36,11 +37,9 @@ const AddProducts = () => {
 
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [categoriesError, setCategoriesError] = useState("");
 
   const [brands, setBrands] = useState([]);
   const [brandsLoading, setBrandsLoading] = useState(true);
-  const [brandsError, setBrandsError] = useState("");
 
   // MAIN PRODUCT IMAGES
   const [images, setImages] = useState([]);
@@ -51,7 +50,6 @@ const AddProducts = () => {
   const [variantPreviews, setVariantPreviews] = useState([]);
 
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
   // ==========================================
   // FETCH CATEGORIES
@@ -75,9 +73,7 @@ const AddProducts = () => {
       } catch (err) {
         console.error("Fetch categories error:", err);
 
-        setCategoriesError(
-          err.response?.data?.message || "Failed to load categories",
-        );
+        toast.error(err.response?.data?.message || "Failed to load categories");
       } finally {
         setCategoriesLoading(false);
       }
@@ -106,7 +102,7 @@ const AddProducts = () => {
       } catch (err) {
         console.error("Fetch brands error:", err);
 
-        setBrandsError(err.response?.data?.message || "Failed to load brands");
+        toast.error(err.response?.data?.message || "Failed to load brands");
       } finally {
         setBrandsLoading(false);
       }
@@ -160,8 +156,6 @@ const AddProducts = () => {
       ...prev,
       [name]: value,
     }));
-
-    setError("");
   };
 
   // ==========================================
@@ -184,31 +178,25 @@ const AddProducts = () => {
   const handleImageChange = (e) => {
     const selectedFiles = Array.from(e.target.files || []);
 
-    // RESET INPUT SO SAME FILE CAN BE SELECTED AGAIN
     e.target.value = "";
 
     if (!selectedFiles.length) return;
 
-    // VALIDATE IMAGE FILES
     const invalidFile = selectedFiles.find(
       (file) => !file.type.startsWith("image/") || file.size > MAX_IMAGE_SIZE,
     );
 
     if (invalidFile) {
-      setError("Please select valid images under 5 MB each.");
+      toast.error("Please select valid images under 5 MB each.");
       return;
     }
 
-    // CHECK MAXIMUM IMAGE COUNT
     if (images.length + selectedFiles.length > MAX_IMAGES) {
-      setError("You can upload a maximum of 10 product images.");
+      toast.error("You can upload a maximum of 10 product images.");
       return;
     }
 
-    // ADD NEW IMAGES
     setImages((prev) => [...prev, ...selectedFiles]);
-
-    setError("");
   };
 
   // ==========================================
@@ -217,8 +205,6 @@ const AddProducts = () => {
 
   const removeMainImage = (index) => {
     setImages((prev) => prev.filter((_, i) => i !== index));
-
-    setError("");
   };
 
   // ==========================================
@@ -246,10 +232,9 @@ const AddProducts = () => {
       prev.map((variant, i) => {
         if (i !== index) return variant;
 
-        // When a color changes, reuse that color's gallery if another
-        // size variant already has one. Otherwise start with an empty gallery.
         if (field === "color") {
           const normalizedColor = value.trim().toLowerCase();
+
           const matchingVariant = prev.find(
             (item, itemIndex) =>
               itemIndex !== index &&
@@ -267,8 +252,6 @@ const AddProducts = () => {
         return { ...variant, [field]: value };
       }),
     );
-
-    setError("");
   };
 
   // ==========================================
@@ -277,6 +260,7 @@ const AddProducts = () => {
 
   const handleVariantImages = (index, files) => {
     const selectedFiles = Array.from(files || []);
+
     if (!selectedFiles.length) return;
 
     const invalidFile = selectedFiles.find(
@@ -284,27 +268,28 @@ const AddProducts = () => {
     );
 
     if (invalidFile) {
-      setError("Variant images must be valid images under 5 MB each.");
+      toast.error("Variant images must be valid images under 5 MB each.");
       return;
     }
 
     const selectedColor = variants[index]?.color.trim().toLowerCase();
 
     if (!selectedColor) {
-      setError("Please enter the color before uploading its images.");
+      toast.error("Please enter the color before uploading its images.");
       return;
     }
 
     const sameColorVariants = variants.filter(
       (variant) => variant.color.trim().toLowerCase() === selectedColor,
     );
+
     const currentImageCount = Math.max(
       0,
       ...sameColorVariants.map((variant) => variant.images.length),
     );
 
     if (currentImageCount + selectedFiles.length > MAX_IMAGES) {
-      setError("You can upload a maximum of 10 images for each color.");
+      toast.error("You can upload a maximum of 10 images for each color.");
       return;
     }
 
@@ -312,12 +297,13 @@ const AddProducts = () => {
     setVariants((prev) =>
       prev.map((variant) =>
         variant.color.trim().toLowerCase() === selectedColor
-          ? { ...variant, images: [...variant.images, ...selectedFiles] }
+          ? {
+              ...variant,
+              images: [...variant.images, ...selectedFiles],
+            }
           : variant,
       ),
     );
-
-    setError("");
   };
 
   // ==========================================
@@ -326,6 +312,7 @@ const AddProducts = () => {
 
   const removeVariantImage = (variantIndex, imageIndex) => {
     const selectedColor = variants[variantIndex]?.color.trim().toLowerCase();
+
     if (!selectedColor) return;
 
     setVariants((prev) =>
@@ -338,8 +325,6 @@ const AddProducts = () => {
           : variant,
       ),
     );
-
-    setError("");
   };
 
   // ==========================================
@@ -356,7 +341,7 @@ const AddProducts = () => {
       formData.stock === "" ||
       images.length === 0
     ) {
-      setError(
+      toast.error(
         "Please fill all required fields and upload at least one product image.",
       );
 
@@ -372,7 +357,7 @@ const AddProducts = () => {
       !Number.isFinite(priceValue) ||
       priceValue <= 0
     ) {
-      setError("Please enter a valid price. Example: 3500 or 3500.50.");
+      toast.error("Please enter a valid price. Example: 3500 or 3500.50.");
 
       return false;
     }
@@ -382,13 +367,13 @@ const AddProducts = () => {
       !Number.isInteger(Number(formData.stock)) ||
       Number(formData.stock) < 0
     ) {
-      setError("Please enter a valid product stock.");
+      toast.error("Please enter a valid product stock.");
       return false;
     }
 
     // VARIANT VALIDATION
     if (variants.length === 0) {
-      setError("Please add at least one variant.");
+      toast.error("Please add at least one variant.");
       return false;
     }
 
@@ -398,21 +383,21 @@ const AddProducts = () => {
     );
 
     if (usedSkus.some((sku) => !sku)) {
-      setError("Please enter a SKU for every variant.");
-
+      toast.error("Please enter a SKU for every variant.");
       return false;
     }
 
     if (new Set(usedSkus).size !== usedSkus.length) {
-      setError("Every variant must have a unique SKU.");
-
+      toast.error("Every variant must have a unique SKU.");
       return false;
     }
 
     // COLOR + SIZE COMBINATION VALIDATION
     const combinations = variants.map(
       (variant) =>
-        `${variant.color.trim().toLowerCase()}-${variant.size.trim().toLowerCase()}`,
+        `${variant.color.trim().toLowerCase()}-${variant.size
+          .trim()
+          .toLowerCase()}`,
     );
 
     if (
@@ -421,13 +406,13 @@ const AddProducts = () => {
           combination.startsWith("-") || combination.endsWith("-"),
       )
     ) {
-      setError("Please enter both Color and Size for every variant.");
+      toast.error("Please enter both Color and Size for every variant.");
 
       return false;
     }
 
     if (new Set(combinations).size !== combinations.length) {
-      setError("This Color and Size combination already exists.");
+      toast.error("This Color and Size combination already exists.");
 
       return false;
     }
@@ -439,13 +424,13 @@ const AddProducts = () => {
         !Number.isInteger(Number(variant.stock)) ||
         Number(variant.stock) < 0
       ) {
-        setError("Please enter valid stock for every variant.");
+        toast.error("Please enter valid stock for every variant.");
 
         return false;
       }
 
       if (!variant.color.trim() || !variant.size.trim()) {
-        setError("Please enter Color and Size for every variant.");
+        toast.error("Please enter Color and Size for every variant.");
 
         return false;
       }
@@ -461,8 +446,6 @@ const AddProducts = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    setError("");
-
     if (!validateForm()) return;
 
     try {
@@ -476,19 +459,14 @@ const AddProducts = () => {
       const enteredPrice = formData.price.trim();
 
       data.append("price", enteredPrice);
-
       data.append("category", formData.category);
       data.append("brand", formData.brand);
       data.append("stock", formData.stock);
-
       data.append("description", formData.description.trim());
-
       data.append("gender", formData.gender);
 
       data.append("isFeatured", String(formData.isFeatured));
-
       data.append("isPublished", String(formData.isPublished));
-
       data.append("isBestSeller", String(formData.isBestSeller));
 
       data.append("salesCount", "0");
@@ -525,8 +503,17 @@ const AddProducts = () => {
 
       data.append("variants", JSON.stringify(variantData));
 
-      // VARIANT IMAGES
+      // VARIANT IMAGES - UPLOAD ONCE PER COLOR
+      const uploadedColors = new Set();
+
       variants.forEach((variant, index) => {
+        const colorKey = variant.color.trim().toLowerCase();
+
+        if (!colorKey || uploadedColors.has(colorKey)) return;
+
+        uploadedColors.add(colorKey);
+
+        // Upload all images under the first variant of this color
         variant.images.forEach((file) => {
           data.append(`variantImages_${index}`, file);
         });
@@ -536,16 +523,18 @@ const AddProducts = () => {
       const response = await api.post("/products", data);
 
       if (response.data.success) {
-        alert("Product added successfully!");
+        toast.success("Product added successfully!");
 
-        navigate("/admin/products");
+        setTimeout(() => {
+          navigate("/admin/products");
+        }, 1000);
       } else {
-        setError(response.data.message || "Product could not be added.");
+        toast.error(response.data.message || "Product could not be added.");
       }
     } catch (err) {
       console.error("Product upload error:", err.response?.data || err);
 
-      setError(
+      toast.error(
         err.response?.data?.message ||
           "Failed to add product. Please check your connection.",
       );
@@ -648,10 +637,6 @@ const AddProducts = () => {
                 ))}
               </select>
 
-              {categoriesError && (
-                <p className="mt-2 text-sm text-red-600">{categoriesError}</p>
-              )}
-
               {!categoriesLoading && categories.length === 0 && (
                 <p className="mt-2 text-sm text-gray-500">
                   Create a category first.{" "}
@@ -693,10 +678,6 @@ const AddProducts = () => {
                   </option>
                 ))}
               </select>
-
-              {brandsError && (
-                <p className="mt-2 text-sm text-red-600">{brandsError}</p>
-              )}
 
               {!brandsLoading && brands.length === 0 && (
                 <p className="mt-2 text-sm text-gray-500">
@@ -791,10 +772,7 @@ const AddProducts = () => {
               />
             </div>
 
-            {/* ================================= */}
             {/* MAIN PRODUCT IMAGE UPLOAD */}
-            {/* ================================= */}
-
             <div className="md:col-span-2">
               <label className="mb-2 block font-medium text-gray-700">
                 Product Images *
@@ -843,7 +821,6 @@ const AddProducts = () => {
                         key={`${file.name}-${file.lastModified}-${index}`}
                         className="relative"
                       >
-                        {/* SAFE IMAGE PREVIEW */}
                         {imagePreviews[index] && (
                           <img
                             src={imagePreviews[index]}
@@ -852,14 +829,12 @@ const AddProducts = () => {
                           />
                         )}
 
-                        {/* MAIN IMAGE LABEL */}
                         {index === 0 && (
                           <span className="absolute bottom-2 left-2 rounded bg-[#421713] px-2 py-1 text-xs text-white">
                             Main Image
                           </span>
                         )}
 
-                        {/* REMOVE IMAGE */}
                         <button
                           type="button"
                           onClick={() => removeMainImage(index)}
@@ -880,10 +855,7 @@ const AddProducts = () => {
             </div>
           </div>
 
-          {/* ================================= */}
           {/* PRODUCT VARIANTS */}
-          {/* ================================= */}
-
           <div className="mt-10 border-t border-gray-200 pt-8">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-[#421713]">
@@ -1049,7 +1021,6 @@ const AddProducts = () => {
                             key={`${file.name}-${file.lastModified}-${imageIndex}`}
                             className="relative"
                           >
-                            {/* SAFE VARIANT PREVIEW */}
                             {variantPreviews[index]?.[imageIndex] && (
                               <img
                                 src={variantPreviews[index][imageIndex]}
@@ -1058,7 +1029,6 @@ const AddProducts = () => {
                               />
                             )}
 
-                            {/* REMOVE VARIANT IMAGE */}
                             <button
                               type="button"
                               onClick={() =>
@@ -1083,10 +1053,7 @@ const AddProducts = () => {
             </div>
           </div>
 
-          {/* ================================= */}
           {/* PRODUCT STATUS */}
-          {/* ================================= */}
-
           <div className="mt-8 flex flex-wrap items-center gap-x-10 gap-y-5 border-t border-gray-200 pt-8">
             <label className="flex cursor-pointer items-center gap-3">
               <input
@@ -1125,20 +1092,7 @@ const AddProducts = () => {
             </label>
           </div>
 
-          {/* ================================= */}
-          {/* ERROR MESSAGE */}
-          {/* ================================= */}
-
-          {error && (
-            <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
-              {error}
-            </div>
-          )}
-
-          {/* ================================= */}
           {/* BUTTONS */}
-          {/* ================================= */}
-
           <div className="mt-8 flex flex-wrap gap-4">
             <button
               type="submit"

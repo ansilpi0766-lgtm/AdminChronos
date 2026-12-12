@@ -1,7 +1,48 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { toast } from "react-toastify";
 import api from "../../Services/api";
 
+// =====================================
+// HELPER: GET VARIANT COLOR
+// =====================================
+const getVariantColor = (variant) => {
+  const colorOption = (variant.options || []).find((option) =>
+    ["color", "colour", "colors", "colours"].includes(
+      String(option.name || "")
+        .trim()
+        .toLowerCase(),
+    ),
+  );
+
+  return String(colorOption?.value || "")
+    .trim()
+    .toLowerCase();
+};
+
+// =====================================
+// HELPER: UNIQUE FILES
+// =====================================
+const uniqueFiles = (files = []) => {
+  const result = [];
+
+  files.forEach((file) => {
+    const duplicate = result.some(
+      (existing) =>
+        existing.name === file.name &&
+        existing.size === file.size &&
+        existing.lastModified === file.lastModified,
+    );
+
+    if (!duplicate) result.push(file);
+  });
+
+  return result;
+};
+
+// =====================================
+// EDIT PRODUCT COMPONENT
+// =====================================
 const EditProducts = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -9,7 +50,6 @@ const EditProducts = () => {
   const [loading, setLoading] = useState(true);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
 
   const [categories, setCategories] = useState([]);
 
@@ -31,7 +71,6 @@ const EditProducts = () => {
   const [variants, setVariants] = useState([]);
   const [variantImageFiles, setVariantImageFiles] = useState({});
 
-  // Existing Cloudinary images selected for removal
   const [removedVariantImageIds, setRemovedVariantImageIds] = useState([]);
 
   // =====================================
@@ -50,7 +89,9 @@ const EditProducts = () => {
         setCategories(Array.isArray(categoryList) ? categoryList : []);
       } catch (err) {
         console.error("Category fetching error:", err);
-        setError(err.response?.data?.message || "Failed to load categories.");
+        toast.error(
+          err.response?.data?.message || "Failed to load categories.",
+        );
       } finally {
         setCategoriesLoading(false);
       }
@@ -102,12 +143,30 @@ const EditProducts = () => {
           }),
         );
 
-        setVariants(existingVariants);
+        // Normalize shared galleries when loading.
+        const colorGalleryMap = new Map();
+
+        const normalizedVariants = existingVariants.map((variant) => {
+          const colorKey = getVariantColor(variant);
+
+          if (!colorKey) return variant;
+
+          if (!colorGalleryMap.has(colorKey)) {
+            colorGalleryMap.set(colorKey, variant.images || []);
+          }
+
+          return {
+            ...variant,
+            images: colorGalleryMap.get(colorKey),
+          };
+        });
+
+        setVariants(normalizedVariants);
         setRemovedVariantImageIds([]);
         setVariantImageFiles({});
       } catch (err) {
         console.error("Error fetching product:", err);
-        setError(err.response?.data?.message || "Failed to load product.");
+        toast.error(err.response?.data?.message || "Failed to load product.");
       } finally {
         setLoading(false);
       }
@@ -137,18 +196,18 @@ const EditProducts = () => {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      setError("Please select a valid image.");
+      toast.error("Please select a valid image.");
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setError("Main image must be smaller than 5MB.");
+      toast.error("Main image must be smaller than 5MB.");
       return;
     }
 
-    setError("");
     setMainImage(file);
     setMainImagePreview(URL.createObjectURL(file));
+    toast.success("Main image selected successfully.");
   };
 
   // =====================================
@@ -216,16 +275,18 @@ const EditProducts = () => {
   // =====================================
   const handleOptionChange = (variantId, optionIndex, field, value) => {
     setVariants((prev) =>
-      prev.map((variant) =>
-        variant.localId === variantId
-          ? {
-              ...variant,
-              options: variant.options.map((option, index) =>
-                index === optionIndex ? { ...option, [field]: value } : option,
-              ),
-            }
-          : variant,
-      ),
+      prev.map((variant) => {
+        if (variant.localId !== variantId) return variant;
+
+        const updatedOptions = variant.options.map((option, index) =>
+          index === optionIndex ? { ...option, [field]: value } : option,
+        );
+
+        return {
+          ...variant,
+          options: updatedOptions,
+        };
+      }),
     );
   };
 
@@ -251,10 +312,8 @@ const EditProducts = () => {
   // REMOVE EXISTING VARIANT IMAGE
   // =====================================
   const handleRemoveExistingImage = (variantIndex, image) => {
-    console.log("REMOVE IMAGE FUNCTION CALLED:", image);
-
     if (!image?.publicId) {
-      setError(
+      toast.error(
         "This image has no Cloudinary ID, so it cannot be removed safely.",
       );
       return;
@@ -264,45 +323,20 @@ const EditProducts = () => {
 
     if (!selectedVariant) return;
 
-    const colorOption = selectedVariant.options.find((option) =>
-      ["color", "colour", "colors", "colours"].includes(
-        String(option.name || "")
-          .trim()
-          .toLowerCase(),
-      ),
-    );
+    const selectedColor = getVariantColor(selectedVariant);
 
-    const selectedColor = String(colorOption?.value || "")
-      .trim()
-      .toLowerCase();
-
-    console.log("IMAGE SELECTED FOR REMOVAL:", image.publicId);
-    console.log("SELECTED VARIANT COLOR:", selectedColor);
-
-    setRemovedVariantImageIds((previous) => {
-      const updated = previous.includes(image.publicId)
+    setRemovedVariantImageIds((previous) =>
+      previous.includes(image.publicId)
         ? previous
-        : [...previous, image.publicId];
-
-      console.log("UPDATED REMOVED IMAGE IDS:", updated);
-      return updated;
-    });
+        : [...previous, image.publicId],
+    );
 
     setVariants((previous) =>
       previous.map((variant) => {
-        const variantColorOption = variant.options.find((option) =>
-          ["color", "colour", "colors", "colours"].includes(
-            String(option.name || "")
-              .trim()
-              .toLowerCase(),
-          ),
-        );
-
-        const variantColor = String(variantColorOption?.value || "")
-          .trim()
-          .toLowerCase();
+        const variantColor = getVariantColor(variant);
 
         const sameColor = selectedColor && variantColor === selectedColor;
+
         const sameVariant = variant.localId === selectedVariant.localId;
 
         if (sameColor || (!selectedColor && sameVariant)) {
@@ -318,7 +352,7 @@ const EditProducts = () => {
       }),
     );
 
-    setError("");
+    toast.success("Image removed from the gallery.");
   };
 
   // =====================================
@@ -332,20 +366,22 @@ const EditProducts = () => {
     );
 
     if (invalidFile) {
-      setError("Each variant image must be an image smaller than 5MB.");
+      toast.error("Each variant image must be an image smaller than 5MB.");
       return;
     }
 
-    setError("");
+    if (selectedFiles.length === 0) return;
 
     setVariantImageFiles((prev) => ({
       ...prev,
       [variantId]: [...(prev[variantId] || []), ...selectedFiles],
     }));
+
+    toast.success(`${selectedFiles.length} image(s) selected successfully.`);
   };
 
   // =====================================
-  // REMOVE A NEWLY SELECTED IMAGE
+  // REMOVE NEWLY SELECTED IMAGE
   // =====================================
   const removeSelectedVariantImage = (variantId, fileIndex) => {
     setVariantImageFiles((previous) => ({
@@ -354,6 +390,8 @@ const EditProducts = () => {
         (_, index) => index !== fileIndex,
       ),
     }));
+
+    toast.info("Selected image removed.");
   };
 
   // =====================================
@@ -361,20 +399,19 @@ const EditProducts = () => {
   // =====================================
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
 
     if (!formData.name.trim()) {
-      setError("Please enter a product name.");
+      toast.error("Please enter a product name.");
       return;
     }
 
     if (!formData.category) {
-      setError("Please select a category.");
+      toast.error("Please select a category.");
       return;
     }
 
     if (!formData.brand.trim()) {
-      setError("Please enter a brand.");
+      toast.error("Please enter a brand.");
       return;
     }
 
@@ -385,7 +422,7 @@ const EditProducts = () => {
       !Number.isFinite(Number(priceString)) ||
       Number(priceString) <= 0
     ) {
-      setError("Please enter a valid price. Example: 3500 or 3500.50.");
+      toast.error("Please enter a valid price. Example: 3500 or 3500.50.");
       return;
     }
 
@@ -394,7 +431,7 @@ const EditProducts = () => {
       !Number.isInteger(Number(formData.stock)) ||
       Number(formData.stock) < 0
     ) {
-      setError("Please enter valid product stock.");
+      toast.error("Please enter valid product stock.");
       return;
     }
 
@@ -402,12 +439,12 @@ const EditProducts = () => {
     const skus = variants.map((variant) => variant.sku.trim().toLowerCase());
 
     if (skus.some((sku) => !sku)) {
-      setError("Please enter an SKU for every variant.");
+      toast.error("Please enter an SKU for every variant.");
       return;
     }
 
     if (new Set(skus).size !== skus.length) {
-      setError("Each variant must have a unique SKU.");
+      toast.error("Each variant must have a unique SKU.");
       return;
     }
 
@@ -418,13 +455,13 @@ const EditProducts = () => {
         !Number.isInteger(Number(variant.stock)) ||
         Number(variant.stock) < 0
       ) {
-        setError(`Enter valid stock for ${variant.sku}.`);
+        toast.error(`Enter valid stock for ${variant.sku}.`);
         return;
       }
 
       for (const option of variant.options) {
         if (!option.name.trim() || !option.value.trim()) {
-          setError(
+          toast.error(
             `Complete or remove empty options in variant ${variant.sku}.`,
           );
           return;
@@ -440,16 +477,12 @@ const EditProducts = () => {
       // PRODUCT INFORMATION
       formDataToSend.append("name", formData.name.trim());
       formDataToSend.append("price", priceString);
-
-      console.log("Price being updated:", priceString);
-      console.log("Price sent to backend:", formDataToSend.get("price"));
-
       formDataToSend.append("category", formData.category);
       formDataToSend.append("brand", formData.brand.trim());
       formDataToSend.append("stock", formData.stock);
       formDataToSend.append("description", formData.description);
 
-      // GENDER AND FEATURED STATUS
+      // GENDER AND FEATURED
       formDataToSend.append("gender", formData.gender);
       formDataToSend.append("isFeatured", String(formData.isFeatured));
 
@@ -473,50 +506,72 @@ const EditProducts = () => {
 
       formDataToSend.append("variants", JSON.stringify(variantsToSend));
 
-      // EXISTING VARIANT IMAGES TO REMOVE
+      // REMOVED EXISTING IMAGES
       formDataToSend.append(
         "removedVariantImages",
         JSON.stringify(removedVariantImageIds),
       );
-
-      // DEBUG LOGS
-      console.log("REMOVED IMAGE IDS:", removedVariantImageIds);
-
-      console.log(
-        "REMOVED IMAGES SENT TO BACKEND:",
-        formDataToSend.get("removedVariantImages"),
-      );
-
-      console.log("VARIANTS SENT TO BACKEND:", variantsToSend);
 
       // MAIN IMAGE
       if (mainImage) {
         formDataToSend.append("image", mainImage);
       }
 
-      // VARIANT IMAGES
-      variants.forEach((variant, index) => {
-        const files = variantImageFiles[variant.localId] || [];
+      // =====================================
+      // VARIANT IMAGE UPLOAD - GROUP BY COLOR
+      // =====================================
+      const uploadedColorGroups = new Set();
 
-        files.forEach((file) => {
+      variants.forEach((variant, index) => {
+        const colorKey = getVariantColor(variant);
+
+        if (colorKey && uploadedColorGroups.has(colorKey)) {
+          return;
+        }
+
+        if (colorKey) {
+          uploadedColorGroups.add(colorKey);
+        }
+
+        // Collect selected files from all sizes of this color.
+        const groupFiles = colorKey
+          ? variants.flatMap((item) =>
+              getVariantColor(item) === colorKey
+                ? variantImageFiles[item.localId] || []
+                : [],
+            )
+          : variantImageFiles[variant.localId] || [];
+
+        const filesToUpload = uniqueFiles(groupFiles);
+
+        filesToUpload.forEach((file) => {
           formDataToSend.append(`variantImages_${index}`, file);
         });
       });
 
-      // SEND UPDATE REQUEST
-      console.log("SENDING PRODUCT UPDATE REQUEST:", id);
+      console.log("VARIANTS SENT:", variantsToSend);
+      console.log("REMOVED IMAGES:", removedVariantImageIds);
 
+      // DEBUG: DISPLAY FORM DATA
+      for (const [key, value] of formDataToSend.entries()) {
+        console.log(key, value instanceof File ? value.name : value);
+      }
+
+      // SEND UPDATE REQUEST
       const response = await api.put(`/products/${id}`, formDataToSend);
 
       console.log("UPDATE PRODUCT RESPONSE:", response.data);
 
-      alert("Product updated successfully!");
-      navigate("/admin/products");
+      toast.success("Product updated successfully!");
+
+      setTimeout(() => {
+        navigate("/admin/products");
+      }, 1000);
     } catch (err) {
       console.error("Error updating product:", err);
-      console.error("BACKEND ERROR RESPONSE:", err.response?.data);
+      console.error("BACKEND ERROR:", err.response?.data);
 
-      setError(
+      toast.error(
         err.response?.data?.message ||
           "Failed to update product. Please try again.",
       );
@@ -540,6 +595,9 @@ const EditProducts = () => {
     (category) => category.name === formData.category,
   );
 
+  // =====================================
+  // UI
+  // =====================================
   return (
     <div className="min-h-screen bg-gray-100 p-4 md:p-8">
       <div className="mx-auto max-w-5xl">
@@ -716,6 +774,7 @@ const EditProducts = () => {
               </div>
             </div>
 
+            {/* DESCRIPTION */}
             <div className="mt-5">
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Description
@@ -764,7 +823,7 @@ const EditProducts = () => {
                   Product Variants
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  Add different versions, options, stock and images.
+                  Variants with the same colour share one image gallery.
                 </p>
               </div>
 
@@ -796,6 +855,7 @@ const EditProducts = () => {
                   key={variant.localId}
                   className="rounded-xl border border-gray-200 bg-gray-50 p-4 md:p-5"
                 >
+                  {/* VARIANT HEADER */}
                   <div className="mb-4 flex items-center justify-between">
                     <h3 className="font-semibold text-gray-900">
                       Variant {index + 1}
@@ -922,7 +982,7 @@ const EditProducts = () => {
                   {variant.images?.length > 0 && (
                     <div className="mt-5">
                       <p className="mb-3 text-sm font-semibold text-gray-800">
-                        Existing Variant Images
+                        Existing Images
                       </p>
 
                       <div className="flex flex-wrap gap-4">
@@ -943,7 +1003,6 @@ const EditProducts = () => {
                                 handleRemoveExistingImage(index, image)
                               }
                               title="Remove this image"
-                              aria-label="Remove this existing variant image"
                               className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-lg font-bold text-white shadow hover:bg-red-700"
                             >
                               ×
@@ -954,10 +1013,10 @@ const EditProducts = () => {
                     </div>
                   )}
 
-                  {/* UPLOAD VARIANT IMAGES */}
+                  {/* ADD VARIANT IMAGES */}
                   <div className="mt-5">
                     <label className="mb-2 block text-sm font-semibold text-gray-800">
-                      Add More Variant Images
+                      Add More Images
                     </label>
 
                     <input
@@ -975,7 +1034,8 @@ const EditProducts = () => {
                     />
 
                     <p className="mt-2 text-xs text-gray-500">
-                      Select additional images for this variant.
+                      Images selected under this colour will be shared with its
+                      other sizes.
                     </p>
 
                     {variantImageFiles[variant.localId]?.length > 0 && (
@@ -1006,7 +1066,6 @@ const EditProducts = () => {
                                     )
                                   }
                                   title="Remove selected image"
-                                  aria-label="Remove selected image"
                                   className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-lg font-bold text-white shadow hover:bg-red-700"
                                 >
                                   ×
@@ -1022,13 +1081,6 @@ const EditProducts = () => {
               ))}
             </div>
           </section>
-
-          {/* ERROR MESSAGE */}
-          {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              {error}
-            </div>
-          )}
 
           {/* BUTTONS */}
           <div className="flex flex-wrap justify-end gap-3 pb-8">
